@@ -2,6 +2,8 @@
 
 This package exposes BF16 paged query-sparse attention forward for head dimension 256 as `torch.ops.rtp_ppu_qsa.fwd`. The wheel has its own Python module and operator namespace and can be installed alongside `flash_attn_3`.
 
+Queries are packed with sequence boundaries in `cu_seqlens_q` and an upper bound on each sequence's query count in `max_seqlen_q`. Pass one logical context length in `cache_seqlens` per sequence and one sparse slot-table row in `page_table` per query. Use `selected_counts` to give the length of each row's compact prefix of valid physical slots. The kernel intersects that prefix with the causal bound, excluding trailing padding from softmax. Multi-query calls require `selected_counts`. The raw operator still defaults `max_seqlen_q` to 1, in which case callers can also use the single row's valid count as its effective `cache_seqlens` and omit `selected_counts`.
+
 ## Build
 
 Use a Linux x86-64 PPU development image with PPU SDK 2.2, PyTorch 2.11 built for PPU, Python 3.12, a C++ compiler, setuptools, wheel, and Ninja.

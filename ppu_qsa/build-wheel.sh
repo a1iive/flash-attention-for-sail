@@ -34,6 +34,7 @@ cp "$recipe/bridge.cpp" "$recipe/bridge.hpp" "$recipe/exports.map" "$work/hopper
 cp -R "$recipe/rtp_ppu_qsa" "$work/hopper/"
 patch -d "$work" -p1 < "$recipe/sdk-compat.patch"
 patch -d "$work" -p1 < "$recipe/standalone-build.patch"
+patch -d "$work" -p1 < "$recipe/selected-counts.patch"
 "$python" "$recipe/prepare-source.py" "$work/hopper/flash_api.cpp" "$work/hopper/qsa_api.cpp"
 export PYTORCH_NVCC="$recipe/native-compiler.py"
 cd -- "$work/hopper"

@@ -85,7 +85,7 @@
 -    long_description=open("../README.md", "r", encoding="utf-8").read(),
 -    long_description_content_type="text/markdown",
 +    name="rtp-ppu-qsa",
-+    version="0.1.0+ppu22.torch211.93cfbd3",
++    version="0.1.2+ppu22.torch211.93cfbd3",
 +    packages=["rtp_ppu_qsa"],
 +    python_requires=">=3.10",
 +    install_requires=["torch"],

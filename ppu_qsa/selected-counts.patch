@@ -1,0 +1,103 @@
+--- a/hopper/flash.h
++++ b/hopper/flash.h
+@@ -177,6 +177,7 @@
+     // table entry individually. Dense attention never reads this: a dense page table is
+     // per-page by construction, so the AIU bulk load is exact for it.
+     bool qsa_allow_aiu;
++    int const* qsa_selected_counts = nullptr;
+     // The S extra matrix, (num_heads)
+     void *__restrict__ s_aux_ptr;
+ 
+--- a/hopper/flash_fwd_launch_template.h
++++ b/hopper/flash_fwd_launch_template.h
+@@ -288,6 +288,7 @@
+         , static_cast<int const*>(params.mrope_position_deltas_ptr)
+ #endif // FA3_HLLM_BUILD
+         , static_cast<ElementS const*>(params.s_aux_ptr)
++        , params.qsa_selected_counts
+     };
+ 
+     typename CollectiveEpilogue::Arguments epilogue_args {
+--- a/hopper/mainloop_fwd_sm80.hpp
++++ b/hopper/mainloop_fwd_sm80.hpp
+@@ -536,6 +536,7 @@
+         int const* const mrope_position_deltas_ptr = nullptr;
+ #endif // FA3_HLLM_BUILD
+         ElementSAux const* const ptr_S_aux = nullptr;
++        int const* const qsa_selected_counts = nullptr;
+     };
+ 
+     // Device side kernel params
+@@ -591,6 +592,7 @@
+         int const* const mrope_position_deltas_ptr = nullptr;
+ #endif // FA3_HLLM_BUILD
+         ElementSAux const* const ptr_S_aux = nullptr;
++        int const* const qsa_selected_counts = nullptr;
+     };
+ 
+     static Params
+@@ -638,7 +640,7 @@
+                 , args.is_generation_phase
+                 , args.mrope_position_deltas_ptr
+ #endif // FA3_HLLM_BUILD
+-                , args.ptr_S_aux
++                , args.ptr_S_aux, args.qsa_selected_counts
+                 };
+     }
+ 
+@@ -677,10 +679,18 @@
+         int const bidb = get<2>(block_coord);
+         int const split_idx = get<3>(block_coord);
+         int const bidh_kv = !PackGQA ? params.qhead_per_khead_divmod.divide(bidh) : bidh;
++        int qsa_width = Is_QSA ? int(get<1>(params.shape_pagetable)) : 0;
++        if constexpr (Is_QSA) {
++            // Bound both the tile range and the last tile's softmax mask.
++            if (params.qsa_selected_counts && m_block < seqlen_info.seqlen_q) {
++                int const selected = params.qsa_selected_counts[seqlen_info.offset_q + m_block];
++                qsa_width = std::max(0, std::min(qsa_width, selected));
++            }
++        }
+         auto n_block_min_max = BlockMN_t::get_n_block_min_max(
+             seqlen_info, m_block, bidb, split_idx, params.num_splits,
+             params.window_size_left, params.window_size_right, params.attention_chunk_divmod,
+-            params.qhead_per_khead_divmod, Is_QSA ? int(get<1>(params.shape_pagetable)) : 0);
++            params.qhead_per_khead_divmod, qsa_width);
+         int const n_block_min = get<0>(n_block_min_max);
+         int n_block_max = get<1>(n_block_min_max);
+         // It's possible to have n_block_max <= n_block_min. We don't want to load Q or change any barrier
+@@ -903,7 +913,7 @@
+                     params.ptr_K, params.shape_K, params.stride_K,
+                     ptr_V, params.headdim_v, params.stride_V,
+                     params.page_size_divmod, params.page_size_divmod,
+-                    bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, int(get<1>(params.shape_pagetable))) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
++                    bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, qsa_width) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
+                     0 /*bidb_kv_idx, not used since we don't use TMA for Sm8x*/,
+                     seqlen_info.offset_q, m_block
+                 );
+@@ -913,7 +923,7 @@
+                     params.ptr_K, params.shape_K, params.stride_K,
+                     ptr_V, params.headdim_v, params.stride_K,
+                     params.page_size_divmod, params.page_size_divmod,
+-                    bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, int(get<1>(params.shape_pagetable))) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
++                    bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, qsa_width) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
+                     0 /*bidb_kv_idx, not used since we don't use TMA for Sm8x*/,
+                     seqlen_info.offset_q, m_block
+                 );
+@@ -926,7 +936,7 @@
+             ptr_V, params.headdim_v, params.stride_V,
+             params.page_size_divmod,
+             params.page_size_divmod /*blockN_per_page_size_divmod, not used since we don't use TMA*/,
+-            bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, int(get<1>(params.shape_pagetable))) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
++            bidb_kv, bidh_kv, thread_idx, Is_QSA ? std::min(seqlen_info.seqlen_k, qsa_width) : seqlen_info.seqlen_k, seqlen_info.leftpad_k,
+             0 /*bidb_kv_idx, not used since we don't use TMA for Sm8x*/,
+             seqlen_info.offset_q, m_block
+         );
+@@ -1642,7 +1652,7 @@
+         auto first_iter_mask_fn = [&](auto& tSrS, int n_block) {
+             if constexpr (Is_QSA && (Is_causal || QsaConfig::DirectIndex)) {
+                 flash::Mask<kBlockM, kBlockN, PackGQA, TiledMmaQK, false, Is_QSA> topk_mask(
+-                    qk_thread_idx, seqlen_q, int(get<1>(params.shape_pagetable)), params.window_size_left, params.window_size_right, 0,
++                    qk_thread_idx, seqlen_q, qsa_width, params.window_size_left, params.window_size_right, 0,
+                     params.attention_chunk_divmod, params.qhead_per_khead_divmod);
+                 topk_mask.template apply<true, false, false>(tSrS, m_block, n_block);
+             }
