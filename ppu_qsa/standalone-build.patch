@@ -89,7 +89,7 @@
 +    packages=["rtp_ppu_qsa"],
 +    python_requires=">=3.10",
 +    install_requires=["torch"],
-+    license_files=["LICENSE", "AUTHORS"],
++    license_files=["LICENSE", "LICENSE.actlize", "AUTHORS"],
 @@ -340,3 +312 @@
 -    python_requires=">=3.8",
 -    install_requires=["torch", "einops", "packaging", "ninja"],
