@@ -1,0 +1,4 @@
+{
+  global: PyInit__qsa_C;
+  local: *;
+};

@@ -1,0 +1,97 @@
+--- a/hopper/setup.py
++++ b/hopper/setup.py
+@@ -21 +21 @@
+-PACKAGE_NAME = "flash_attn_3"
++PACKAGE_NAME = "rtp_ppu_qsa"
+@@ -158,41 +158,10 @@
+-    DTYPE_FWD_SM80 = ["bf16"] + (["fp16"] if not DISABLE_FP16 else []) + (["e4m3"] if not DISABLE_FP8 else [])
+-    DTYPE_BWD = ["bf16"] + (["fp16"] if not DISABLE_FP16 else [])
+-    HEAD_DIMENSIONS_BWD = (
+-        []
+-        + ([64] if not DISABLE_HDIM64 else [])
+-        + ([96] if not DISABLE_HDIM96 else [])
+-        + ([128] if not DISABLE_HDIM128 else [])
+-        + ([192] if not DISABLE_HDIM192 else [])
+-        + ([256] if not DISABLE_HDIM256 else [])
+-    )
+-    HEAD_DIMENSIONS_FWD_SM80 = HEAD_DIMENSIONS_BWD
+-    SPLIT = [""] + (["_split"] if not DISABLE_SPLIT else [])
+-    PAGEDKV = [""] + (["_paged"] if not DISABLE_PAGEDKV else [])
+-    SOFTCAP = [""] + (["_softcap"] if not DISABLE_SOFTCAP else [])
+-    SOFTCAP_ALL = [""] if DISABLE_SOFTCAP else ["_softcapall"]
+-    PACKGQA = [""] + (["_packgqa"] if not DISABLE_PACKGQA else [])
+-
+-    sources_fwd_sm80 = [f"instantiations/flash_fwd_hdim{hdim}_{dtype}{paged}{split}{softcap}{packgqa}_sm80.cu"
+-                        for hdim, dtype, split, paged, softcap, packgqa in itertools.product(HEAD_DIMENSIONS_FWD_SM80, DTYPE_FWD_SM80, SPLIT, PAGEDKV, SOFTCAP_ALL, PACKGQA)
+-                        if not ((packgqa and split) or (dtype == "e4m3" and hdim == 96))]
+-    sources_bwd_sm80 = [f"instantiations/flash_bwd_hdim{hdim}_{dtype}{softcap}_sm80.cu"
+-                        for hdim, dtype, softcap in itertools.product(HEAD_DIMENSIONS_BWD, DTYPE_BWD, SOFTCAP)]
+-
+-    if DISABLE_BACKWARD:
+-        sources_bwd_sm80 = []
+-
+-    sources = (
+-        ["flash_api.cpp"]
+-        + (sources_fwd_sm80 if not DISABLE_SM8x else [])
+-        + (sources_bwd_sm80 if not DISABLE_SM8x else [])
+-    )
+-    if not DISABLE_SPLIT:
+-        sources += ["flash_fwd_combine.cu"]
+-    sources += ["flash_prepare_scheduler.cu"]
+-
+-    if ENABLE_QSA:
+-        sources += ["qsa/dispatch.cu"]
+-        if ENABLE_QSA_FP8:
+-            sources += ["qsa/fp8.cu"]
+-        if not DISABLE_BACKWARD and not DISABLE_HDIM256 and not DISABLE_SM8x and not FA3_HLLM_BUILD:
+-            sources += ["qsa/backward.cu"]
++    sources = [
++        "qsa_api.cpp",
++        "bridge.cpp",
++        "flash_fwd_combine.cu",
++        "flash_prepare_scheduler.cu",
++        "qsa/dispatch.cu",
++        "qsa/fp8.cu",
++        "instantiations/flash_fwd_hdim256_bf16_paged_softcapall_packgqa_sm80.cu",
++        "instantiations/flash_fwd_hdim256_bf16_paged_split_softcapall_sm80.cu",
++    ]
+@@ -236 +205 @@
+-            name=f"{PACKAGE_NAME}._C",
++            name=f"{PACKAGE_NAME}._qsa_C",
+@@ -238,0 +208,3 @@
++            library_dirs=[str(Path(os.environ["PPU_SDK"]) / "lib")],
++            libraries=[":libhggcrt.13.0.so", "hgToolsExt"],
++            extra_link_args=["-Wl,--gc-sections", f"-Wl,--version-script={this_dir}/exports.map"],
+@@ -241 +213,7 @@
+-                "cxx": ["-O3", "-std=c++17", "-DPy_LIMITED_API=0x03090000"] + feature_args,
++                "cxx": [
++                    "-O3", "-std=c++17", "-ffunction-sections", "-fdata-sections",
++                    "-fvisibility=hidden", "-DFLASHATTENTION_ENABLE_QSA",
++                    "-DFLASHATTENTION_DISABLE_CLUSTER", "-DFLASHATTENTION_DISABLE_SM86",
++                    "-DFLASHATTENTION_DISABLE_SM90", "-DFLASHATTENTION_DISABLE_FP16",
++                    "-DUSE_PPU", "-DUSE_AIU=1",
++                ],
+@@ -326,12 +304,6 @@
+-    name=PACKAGE_NAME,
+-    version=get_package_version(),
+-    packages=find_packages(
+-        exclude=("build", "csrc", "include", "tests", "dist", "docs", "benchmarks")
+-    ),
+-    py_modules=[] if FA3_HOLMES_WHEEL else ["flash_attn_interface"],
+-    author="Tri Dao",
+-    author_email="tri@tridao.me",
+-    license="BSD-3-Clause" if FA3_HOLMES_WHEEL else None,
+-    description="Flash Attention 3: Fast and Memory-Efficient Exact Attention",
+-    long_description=open("../README.md", "r", encoding="utf-8").read(),
+-    long_description_content_type="text/markdown",
++    name="rtp-ppu-qsa",
++    version="0.1.0+ppu22.torch211.93cfbd3",
++    packages=["rtp_ppu_qsa"],
++    python_requires=">=3.10",
++    install_requires=["torch"],
++    license_files=["LICENSE", "AUTHORS"],
+@@ -340,3 +312 @@
+-    python_requires=">=3.8",
+-    install_requires=["torch", "einops", "packaging", "ninja"],
+-    options={"bdist_wheel": {"py_limited_api": "cp39"}},
++    options={"bdist_wheel": {"py_limited_api": "cp310"}},

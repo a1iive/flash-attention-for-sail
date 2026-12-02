@@ -1,0 +1,84 @@
+--- a/hopper/flash_api.cpp
++++ b/hopper/flash_api.cpp
+@@ -13 +13,3 @@
+-#include <ATen/cuda/CUDAContextLight.h>
++#include "bridge.hpp"
++#include <c10/cuda/CUDAStream.h>
++#include <hggc_runtime_api.h>
+@@ -250 +252 @@
+-    params.arch = at::cuda::getCurrentDeviceProperties()->major * 10 + at::cuda::getCurrentDeviceProperties()->minor;
++    params.arch = qsaTorchDeviceProperties()->major * 10 + qsaTorchDeviceProperties()->minor;
+@@ -252 +254 @@
+-    params.num_sm = (std::string(at::cuda::getCurrentDeviceProperties()->name).find("810E") != std::string::npos) ?
++    params.num_sm = (std::string(qsaTorchDeviceProperties()->name).find("810E") != std::string::npos) ?
+@@ -254 +256 @@
+-        (at::cuda::getCurrentDeviceProperties()->multiProcessorCount - sm_margin);
++        (qsaTorchDeviceProperties()->multiProcessorCount - sm_margin);
+@@ -256 +258 @@
+-    params.num_sm = at::cuda::getCurrentDeviceProperties()->multiProcessorCount - sm_margin;
++    params.num_sm = qsaTorchDeviceProperties()->multiProcessorCount - sm_margin;
+@@ -945,2 +947,2 @@
+-    params.arch = at::cuda::getCurrentDeviceProperties()->major * 10 + at::cuda::getCurrentDeviceProperties()->minor;
+-    params.num_sm = at::cuda::getCurrentDeviceProperties()->multiProcessorCount - sm_margin;
++    params.arch = qsaTorchDeviceProperties()->major * 10 + qsaTorchDeviceProperties()->minor;
++    params.num_sm = qsaTorchDeviceProperties()->multiProcessorCount - sm_margin;
+@@ -968 +970 @@
+-    at::cuda::CUDAGuard device_guard{(char)seqused_k.get_device()};
++    c10::cuda::CUDAGuard device_guard{(char)seqused_k.get_device()};
+@@ -990 +992 @@
+-        auto stream = at::cuda::getCurrentCUDAStream().stream();
++        auto stream = reinterpret_cast<hggcStream_t>(c10::cuda::getCurrentCUDAStream().stream());
+@@ -1053 +1055 @@
+-    auto dprops = at::cuda::getCurrentDeviceProperties();
++    auto dprops = qsaTorchDeviceProperties();
+@@ -1334 +1336 @@
+-    at::cuda::CUDAGuard device_guard{(char)q.get_device()};
++    c10::cuda::CUDAGuard device_guard{(char)q.get_device()};
+@@ -1884 +1886 @@
+-        auto stream = at::cuda::getCurrentCUDAStream().stream();
++        auto stream = reinterpret_cast<hggcStream_t>(c10::cuda::getCurrentCUDAStream().stream());
+@@ -2021 +2023 @@
+-    auto dprops = at::cuda::getCurrentDeviceProperties();
++    auto dprops = qsaTorchDeviceProperties();
+@@ -2092 +2094 @@
+-    int const arch = at::cuda::getCurrentDeviceProperties()->major * 10 + at::cuda::getCurrentDeviceProperties()->minor;
++    int const arch = qsaTorchDeviceProperties()->major * 10 + qsaTorchDeviceProperties()->minor;
+@@ -2233 +2235 @@
+-    at::cuda::CUDAGuard device_guard{(char)q.get_device()};
++    c10::cuda::CUDAGuard device_guard{(char)q.get_device()};
+@@ -2373 +2375 @@
+-        auto stream = at::cuda::getCurrentCUDAStream().stream();
++        auto stream = reinterpret_cast<hggcStream_t>(c10::cuda::getCurrentCUDAStream().stream());
+@@ -2396,2 +2398,2 @@
+-    const at::cuda::CUDAGuard device_guard(q.device());
+-    auto dprops = at::cuda::getCurrentDeviceProperties();
++    const c10::cuda::CUDAGuard device_guard(q.device());
++    auto dprops = qsaTorchDeviceProperties();
+@@ -2502 +2504 @@
+-    auto stream = at::cuda::getCurrentCUDAStream().stream();
++    auto stream = reinterpret_cast<hggcStream_t>(c10::cuda::getCurrentCUDAStream().stream());
+@@ -2557 +2559 @@
+-    auto dprops = at::cuda::getCurrentDeviceProperties();
++    auto dprops = qsaTorchDeviceProperties();
+@@ -2611 +2613 @@
+-    at::cuda::CUDAGuard device_guard{(char)out_partial.get_device()};
++    c10::cuda::CUDAGuard device_guard{(char)out_partial.get_device()};
+@@ -2637 +2639 @@
+-    params.arch = at::cuda::getCurrentDeviceProperties()->major * 10 + at::cuda::getCurrentDeviceProperties()->minor;
++    params.arch = qsaTorchDeviceProperties()->major * 10 + qsaTorchDeviceProperties()->minor;
+@@ -2640 +2642 @@
+-        auto stream = at::cuda::getCurrentCUDAStream().stream();
++        auto stream = reinterpret_cast<hggcStream_t>(c10::cuda::getCurrentCUDAStream().stream());
+@@ -2685,2 +2687,2 @@
+-  at::cuda::CUDAStreamGuard g(at::cuda::getStreamFromExternal(
+-      static_cast<hggcStream_t>(cudaStream), device_index));
++  c10::cuda::CUDAStreamGuard g(c10::cuda::getStreamFromExternal(
++      reinterpret_cast<cudaStream_t>(cudaStream), device_index));
+--- a/hopper/fmha_profiling_interface.hpp
++++ b/hopper/fmha_profiling_interface.hpp
+@@ -11 +11 @@
+-#include <ATen/cuda/CUDAGraphsUtils.cuh>
++#include "bridge.hpp"
+@@ -147 +147 @@
+-    if (at::cuda::currentStreamCaptureStatus() != at::cuda::CaptureStatus::None) {
++    if (qsaTorchCaptureActive()) {
